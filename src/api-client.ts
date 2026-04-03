@@ -357,16 +357,21 @@ export class APIClient {
     // Get schema for the request body
     const schema = requestBody ? this.getRequestBodySchema(requestBody, 'multipart/form-data') : null;
     const properties = schema?.properties || {};
+
+    // Get per-part encoding metadata from the OAS (e.g. contentType overrides)
+    const encoding = (requestBody?.content?.['multipart/form-data'] as any)?.encoding || {};
     
     console.error('[File Upload Debug] Processing multipart form data');
     console.error('[File Upload Debug] Body keys:', Object.keys(body));
     console.error('[File Upload Debug] Schema properties:', Object.keys(properties));
+    console.error('[File Upload Debug] Encoding keys:', Object.keys(encoding));
 
     for (const [key, value] of Object.entries(body)) {
       const fieldSchema = properties[key];
       const isFile = this.isFileField(fieldSchema);
+      const partContentType = encoding[key]?.contentType as string | undefined;
       
-      console.error(`[File Upload Debug] Field "${key}": isFile=${isFile}, value type=${typeof value}, isArray=${Array.isArray(value)}`);
+      console.error(`[File Upload Debug] Field "${key}": isFile=${isFile}, value type=${typeof value}, isArray=${Array.isArray(value)}, partContentType=${partContentType}`);
       if (fieldSchema) {
         console.error(`[File Upload Debug] Field "${key}" schema:`, JSON.stringify(fieldSchema, null, 2));
       }
@@ -389,11 +394,19 @@ export class APIClient {
           throw new Error(`File path must be a string, got: ${typeof value}`);
         }
       } else {
-        // Regular field
-        if (typeof value === 'object') {
-          formData.append(key, JSON.stringify(value));
+        // Regular field — respect OAS encoding.contentType if specified
+        const stringValue = typeof value === 'object' ? JSON.stringify(value) : String(value);
+        if (partContentType) {
+          // Use Buffer with a filename so the part is sent as a typed payload rather than
+          // a plain form field. Spring (and similar frameworks) only honour per-part
+          // Content-Type when the part includes a filename in Content-Disposition.
+          const ext = partContentType === 'application/json' ? '.json' : '.dat';
+          formData.append(key, Buffer.from(stringValue, 'utf8'), {
+            contentType: partContentType,
+            filename: `${key}${ext}`,
+          });
         } else {
-          formData.append(key, String(value));
+          formData.append(key, stringValue);
         }
       }
     }
