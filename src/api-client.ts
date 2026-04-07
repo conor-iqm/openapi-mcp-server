@@ -157,6 +157,19 @@ export class APIClient {
       method: method as any,
       url,
       params: queryParams,
+      paramsSerializer: (params) => {
+        const parts: string[] = [];
+        for (const [key, value] of Object.entries(params)) {
+          if (Array.isArray(value)) {
+            for (const item of value) {
+              parts.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(item))}`);
+            }
+          } else if (value !== undefined && value !== null) {
+            parts.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`);
+          }
+        }
+        return parts.join('&');
+      },
       headers: { ...(this.client.defaults.headers.common || {}), ...headers },
       data: body,
     };
