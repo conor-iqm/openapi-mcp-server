@@ -22,6 +22,7 @@ export class APIClient {
   constructor(private options: ServerOptions) {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
+      'x-iaa-source': 'mcp',
       ...options.additionalHeaders,
     };
 
