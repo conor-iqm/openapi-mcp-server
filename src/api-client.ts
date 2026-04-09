@@ -409,10 +409,13 @@ export class APIClient {
       } else {
         // Regular field — respect OAS encoding.contentType if specified
         const stringValue = typeof value === 'object' ? JSON.stringify(value) : String(value);
-        if (partContentType) {
+        if (partContentType && partContentType !== 'text/plain') {
           // Use Buffer with a filename so the part is sent as a typed payload rather than
           // a plain form field. Spring (and similar frameworks) only honour per-part
           // Content-Type when the part includes a filename in Content-Disposition.
+          // NOTE: text/plain is excluded because it's the default for form fields;
+          // wrapping it in a Buffer with filename causes servers to treat it as a
+          // file upload instead of a plain form field.
           const ext = partContentType === 'application/json' ? '.json' : '.dat';
           formData.append(key, Buffer.from(stringValue, 'utf8'), {
             contentType: partContentType,
@@ -473,7 +476,10 @@ export class APIClient {
       '.pdf': 'application/pdf',
       '.json': 'application/json',
       '.xml': 'text/xml',
-      '.txt': 'text/plain'
+      '.txt': 'text/plain',
+      '.csv': 'text/csv',
+      '.xls': 'application/vnd.ms-excel',
+      '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     };
 
     return mimeTypes[ext] || 'application/octet-stream';
