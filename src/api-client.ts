@@ -22,6 +22,7 @@ export class APIClient {
   constructor(private options: ServerOptions) {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
+      'x-iaa-source': 'mcp',
       ...options.additionalHeaders,
     };
 
@@ -157,6 +158,19 @@ export class APIClient {
       method: method as any,
       url,
       params: queryParams,
+      paramsSerializer: (params) => {
+        const parts: string[] = [];
+        for (const [key, value] of Object.entries(params)) {
+          if (Array.isArray(value)) {
+            for (const item of value) {
+              parts.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(item))}`);
+            }
+          } else if (value !== undefined && value !== null) {
+            parts.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`);
+          }
+        }
+        return parts.join('&');
+      },
       headers: { ...(this.client.defaults.headers.common || {}), ...headers },
       data: body,
     };
@@ -396,10 +410,13 @@ export class APIClient {
       } else {
         // Regular field — respect OAS encoding.contentType if specified
         const stringValue = typeof value === 'object' ? JSON.stringify(value) : String(value);
-        if (partContentType) {
+        if (partContentType && partContentType !== 'text/plain') {
           // Use Buffer with a filename so the part is sent as a typed payload rather than
           // a plain form field. Spring (and similar frameworks) only honour per-part
           // Content-Type when the part includes a filename in Content-Disposition.
+          // NOTE: text/plain is excluded because it's the default for form fields;
+          // wrapping it in a Buffer with filename causes servers to treat it as a
+          // file upload instead of a plain form field.
           const ext = partContentType === 'application/json' ? '.json' : '.dat';
           formData.append(key, Buffer.from(stringValue, 'utf8'), {
             contentType: partContentType,
@@ -460,7 +477,10 @@ export class APIClient {
       '.pdf': 'application/pdf',
       '.json': 'application/json',
       '.xml': 'text/xml',
-      '.txt': 'text/plain'
+      '.txt': 'text/plain',
+      '.csv': 'text/csv',
+      '.xls': 'application/vnd.ms-excel',
+      '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     };
 
     return mimeTypes[ext] || 'application/octet-stream';
